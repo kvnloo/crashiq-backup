@@ -1,0 +1,6 @@
+crfid,cmid,cmName,qualRating,accModFactor,adjStanErrorAmf,crashType,abstract
+1,45,"Made-up lane change, test only",3,1.21,0.05,All,"Line one
+line two"
+2,46,Made-up sign test,1,0.9,\N,Angle,
+3,47,Made-up unrated test,-3,0.75,,"Rear end, Angle",\N
+
