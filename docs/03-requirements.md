@@ -226,8 +226,9 @@ Status: PROPOSED, needs user confirmation (see Q9–Q11 below).
   exclude the site (AADT, area type, control, crash type, severity) is not offered.
   **#481 (user, 2026-11-29): source = FHWA's full Clearinghouse download** (choice 1a), not a hand-picked list. All of
   it is loaded (10,178 CMFs in the 2026-11-10 download) and saved with its download date; nothing is filtered at load.
-  The star floor and the site-fit rules above are applied later, as a separate step. Proposed, not yet decided: the
-  user approves each dated download and the filter rules; on each study the user still picks (step 4). Store and
+  The star floor and the site-fit rules above are applied later, as a separate step. **Approval (user,
+  2026-11-30):** the user approves each dated download and the filter rules, not each CMF one by one; on each study
+  the user still picks the countermeasures (step 4). Store and
   refresh: `data/reference/cmf.md`. Before anything ships: FHWA's terms for use in a paid product (see that file).
 - **D10 YES:** ISOAP mode as a Stage 1 package (SPICE + conflict-point / Safe System score + observed history).
 - **Phasing DECIDED (2026-10-18):** one complete process at a time, not many in parallel. Order confirmed:
