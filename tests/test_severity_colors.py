@@ -14,13 +14,13 @@ FRONT = ROOT / "frontend" / "src"
 
 
 def test_frontend_module_mirrors_the_backend():
-    js = (FRONT / "lib" / "severity.js").read_text()
+    js = (FRONT / "lib" / "severity.js").read_text(encoding="utf-8")
     got = dict(re.findall(r"(\w): '(#[0-9a-fA-F]{6})'", js.split("SEVERITY_LABEL")[0]))
     assert {k: v.lower() for k, v in got.items()} == COLORS
 
 
 def test_css_tokens_mirror_the_backend():
-    css = (FRONT / "styles" / "app.css").read_text()
+    css = (FRONT / "styles" / "app.css").read_text(encoding="utf-8")
     got = {k.upper(): v.lower() for k, v in re.findall(r"--sev-([kabcuo]):\s*(#[0-9a-fA-F]{6})", css)}
     assert got == COLORS
 
@@ -36,7 +36,7 @@ def test_no_other_frontend_file_hard_codes_a_severity_colour():
     hits = []
     for f in FRONT.rglob("*"):
         if f.suffix in {".js", ".jsx", ".css"} and f not in allowed and "__fixtures__" not in f.parts:
-            text = f.read_text()
+            text = f.read_text(encoding="utf-8")
             hits += [f"{f.relative_to(ROOT)}: {h}" for h in ramp if h in text.lower()]
             hits += [f"{f.relative_to(ROOT)}: severity map {m}" for m in sev_map.findall(text)]
     assert not hits, hits
