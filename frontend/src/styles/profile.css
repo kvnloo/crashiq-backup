@@ -100,8 +100,6 @@
 .ciq-pop .maplibregl-popup-content { background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 6px;
   font: 12px var(--font-body); padding: 8px 10px; }
 .ciq-pop .maplibregl-popup-tip { display: none; }
-.maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--surface) 80%, transparent) !important; color: var(--muted); }
-.maplibregl-ctrl-attrib a { color: var(--fg); }
 @media (max-width: 920px) {
   .profile .mapcol { height: 72vh; }
   .map-legend2 { left: 8px; right: 8px; bottom: 26px; padding: 8px; }

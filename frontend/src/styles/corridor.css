@@ -52,7 +52,7 @@
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
 .check input { accent-color: var(--go); }
 
-/* Map marks (Leaflet divIcons) */
+/* Map marks (HTML markers on the map) */
 .ciq-end span, .ciq-pin span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%;
   font: 700 11px var(--font-mono); }
 .ciq-end span { background: var(--go); color: var(--on-go); box-shadow: 0 0 0 3px color-mix(in srgb, var(--go) 30%, transparent); cursor: grab; }
@@ -60,7 +60,8 @@
 .ciq-pin--off span { opacity: .45; }
 .ciq-pin--sel span { background: var(--fg); color: var(--bg); }
 .ciq-vertex { background: var(--go); border-radius: 50%; }
-.leaflet-container.ciq-map { cursor: crosshair; }
+.ciq-map--corridor .maplibregl-canvas-container.maplibregl-interactive { cursor: crosshair; }
+.ciq-pin { cursor: pointer; }
 
 @media (max-width: 920px) {
   .side { top: auto; height: 55%; }

@@ -78,10 +78,11 @@ details.adv[open] summary::after { content: "−"; }
   box-shadow: 0 20px 50px -24px rgba(0,0,0,.55); }
 
 
-/* Leaflet sits on our dark surface */
-.leaflet-container { background: var(--road-verge); font-family: var(--font-body); }
-.leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 80%, transparent) !important; color: var(--muted) !important; }
-.leaflet-control-attribution a { color: var(--fg) !important; }
+/* The map (@aitt/map) draws in its own box inside .ciq-map; its credits sit on our dark surface */
+.ciq-map-box { position: absolute; inset: 0; }
+.ciq-map { font-family: var(--font-body); }
+.maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--surface) 80%, transparent) !important; color: var(--muted); }
+.maplibregl-ctrl-attrib a { color: var(--fg); }
 
 @media (max-width: 920px) {
   /* Phone/tablet: the rail becomes a horizontal step strip above the stage. */

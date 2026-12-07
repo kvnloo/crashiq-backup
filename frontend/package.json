@@ -11,12 +11,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "leaflet": "^1.9.4",
+    "@aitt/map": "file:C:/Users/aksha/Workspace/data/aitt-map/pkg/aitt-map-1.0.0.tgz",
     "lucide-react": "^1.14.0",
-    "maplibre-gl": "6.16.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.18.5"
   },
   "devDependencies": {

@@ -1,62 +1,47 @@
-import * as maplibregl from 'maplibre-gl'
-import 'maplibre-gl/dist/maplibre-gl.css'
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import { addDataLayer, maplibregl, setLayerData } from '@aitt/map'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { EMPTY, MAP_GO, MAP_INK, openMap } from '../lib/map'
 import { DIMENSIONS, categories, catOf, columns, corridorAzimuth, topLocations, visible } from '../lib/mapcats'
 import { HOLLOW } from '../lib/severity'
 import { RING_LEGEND, isVru, vruWho } from '../lib/vru'
-import { TILE_MAX_NATIVE_ZOOM, TILE_URL } from '../lib/tiles'
 
-// maplibre-gl 6 loads its worker from a file beside its own module, which the Vite build doesn't copy: point it at
-// the bundled asset (#363)
-maplibregl.setWorkerUrl(workerUrl)
-
-const TILE_ATTR_HTML = 'Tiles © Esri — Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 const PITCH_3D = 55
 const FIT_3D_BACKOFF = 0.15     // zoom levels: the tilted near end still fits
-const VRU_RING = '#E6EAEE'     // --fg on the (always dark) map: no hue, so the severity ramp and its CVD check stand
-const EMPTY = { type: 'FeatureCollection', features: [] }
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
 const round = (b) => Math.round(((b % 360) + 540) % 360 - 180)
+const geojson = { type: 'geojson', data: EMPTY }
 
-function style() {
-  return {
-    version: 8,
-    sources: {
-      base: { type: 'raster', tiles: [TILE_URL], tileSize: 256, maxzoom: TILE_MAX_NATIVE_ZOOM, attribution: TILE_ATTR_HTML },
-      corridor: { type: 'geojson', data: EMPTY },
-      crashes: { type: 'geojson', data: EMPTY },
-      columns: { type: 'geojson', data: EMPTY },
-      locs: { type: 'geojson', data: EMPTY },
-    },
-    layers: [
-      { id: 'bg', type: 'background', paint: { 'background-color': '#14181C' } },
-      // dimmed so the data reads first (#100); street names come from our own labels and hovers
-      { id: 'base', type: 'raster', source: 'base', paint: { 'raster-opacity': 0.55, 'raster-saturation': -0.6 } },
-      { id: 'corridor', type: 'line', source: 'corridor', paint: { 'line-color': '#1EE39A', 'line-width': 5, 'line-opacity': 0.35 },
-        layout: { 'line-cap': 'round' } },
-      // invisible hover targets: every location's name and crash count on hover (#100)
+// Our data, drawn over the package's Day map: one switchable layer per kind, in drawing order.
+function dataLayers() {
+  return [
+    { id: 'corridor', name: 'Corridor', group: 'data', source: geojson, layers: [
+      { id: 'corridor', type: 'line', source: 'corridor', paint: { 'line-color': MAP_GO, 'line-width': 5, 'line-opacity': 0.45 },
+        layout: { 'line-cap': 'round' } }] },
+    // invisible hover targets: every location's name and crash count on hover (#100)
+    { id: 'locs', name: 'Locations', group: 'data', source: geojson, layers: [
       { id: 'locs', type: 'circle', source: 'locs', paint: { 'circle-radius': 14, 'circle-opacity': 0.01,
-        'circle-pitch-alignment': 'map' } },
+        'circle-pitch-alignment': 'map' } }] },
+    { id: 'crashes', name: 'Crashes', group: 'data', source: geojson, layers: [
       { id: 'crashes', type: 'circle', source: 'crashes', paint: {
         'circle-color': ['get', 'color'], 'circle-radius': ['case', ['get', 'big'], 6, 4.5],
         // level not stated (U) is hollow: no fill, an outline in its grey (#108)
         'circle-opacity': ['case', ['get', 'hollow'], 0, ['get', 'dim'], 0.15, 0.9],
-        'circle-stroke-color': ['case', ['get', 'hollow'], ['get', 'color'], '#0D1013'],
+        'circle-stroke-color': ['case', ['get', 'hollow'], ['get', 'color'], MAP_INK],
         'circle-stroke-width': 1.5, 'circle-stroke-opacity': ['case', ['get', 'dim'], 0.2, 1], 'circle-pitch-alignment': 'map' } },
       // placed approximately (#255 freeway report, +-0.5 mi; #283 NAD address point): a wide faint ring says "about here"
       { id: 'approx', type: 'circle', source: 'crashes', filter: ['==', ['get', 'approx'], true], paint: {
-        'circle-radius': 13, 'circle-opacity': 0.06, 'circle-color': '#C9D1D9', 'circle-stroke-color': '#C9D1D9',
+        'circle-radius': 13, 'circle-opacity': 0.06, 'circle-color': MAP_INK, 'circle-stroke-color': MAP_INK,
         'circle-stroke-width': 1, 'circle-stroke-opacity': ['case', ['get', 'dim'], 0.15, 0.55], 'circle-pitch-alignment': 'map' } },
-      // pedestrian or bicyclist involved (#136): a light ring around the severity dot, always on, any colour mode
+      // pedestrian or bicyclist involved (#136): a ring around the severity dot, always on, any colour mode. No hue,
+      // so the severity ramp and its CVD check stand; dark ink because the Day map is light.
       { id: 'vru', type: 'circle', source: 'crashes', filter: ['==', ['get', 'vru'], true], paint: {
-        'circle-radius': ['case', ['get', 'big'], 9, 7.5], 'circle-opacity': 0, 'circle-stroke-color': VRU_RING,
-        'circle-stroke-width': 1.75, 'circle-stroke-opacity': ['case', ['get', 'dim'], 0.25, 1], 'circle-pitch-alignment': 'map' } },
+        'circle-radius': ['case', ['get', 'big'], 9, 7.5], 'circle-opacity': 0, 'circle-stroke-color': MAP_INK,
+        'circle-stroke-width': 1.75, 'circle-stroke-opacity': ['case', ['get', 'dim'], 0.25, 1], 'circle-pitch-alignment': 'map' } }] },
+    { id: 'columns', name: 'Columns', group: 'data', source: geojson, layers: [
       { id: 'columns', type: 'fill-extrusion', source: 'columns', paint: {
         'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'],
-        'fill-extrusion-opacity': 0.92 } },
-    ],
-  }
+        'fill-extrusion-opacity': 0.92 } }] },
+  ]
 }
 
 // Crash map for step 3. 3D view: one stacked column per location (height = crashes, slabs = the "color by"
@@ -95,41 +80,35 @@ export default function ProfileMap({ line, crashes = [], locations = [], highlig
   // create the map once
   useEffect(() => {
     if (!box.current) return undefined
-    let map
-    try {
-      map = new maplibregl.Map({ container: box.current, style: style(), center: [-118.3, 34], zoom: 14,
-        pitch: PITCH_3D, maxPitch: 70, attributionControl: { compact: true }, dragRotate: true, touchPitch: true })
-    } catch {
-      return undefined                      // no WebGL: the legend and tables still work
-    }
-    mapRef.current = map
-    // Our layers need only the style, not basemap tiles: don't wait for 'load', which a tile outage can hold back.
-    const onStyle = () => { if (map.getSource('crashes')) setReady(true) }
-    map.on('style.load', onStyle)
-    map.on('load', onStyle)
-    map.on('idle', onStyle)
-    map.on('error', () => {})              // a missing basemap tile must not spam the console or block the layers
-    map.on('rotate', () => setBearing(map.getBearing()))
-    map.on('moveend', () => setView((v) => v + 1))
-    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'ciq-pop' })
-    map.on('mousemove', 'crashes', (e) => {
-      const p = e.features?.[0]?.properties
-      if (!p) return
-      map.getCanvas().style.cursor = 'pointer'
-      popup.setLngLat(e.lngLat).setHTML(`<b>${esc(p.type)}</b><br>${esc(p.date)}${p.hour ? ` · ${esc(p.hour)}` : ''} · ${esc(p.sev)}${p.road ? `<br>${esc(p.road)} involved` : ''}${p.approx ? '<br>Approximate location (usually within 0.5 mi)' : ''}`).addTo(map)
-    })
-    map.on('mousemove', 'columns', (e) => {
-      const p = e.features?.[0]?.properties
-      if (!p) return
-      popup.setLngLat(e.lngLat).setHTML(`<b>${esc(p.location)}</b><br>${esc(p.count)} ${esc(String(p.cat).toLowerCase())} · ${esc(p.total)} crashes here`).addTo(map)
-    })
-    map.on('mousemove', 'locs', (e) => {
-      const p = e.features?.[0]?.properties
-      if (!p || map.queryRenderedFeatures(e.point, { layers: ['columns', 'crashes'] }).length) return
-      popup.setLngLat(e.lngLat).setHTML(`<b>${esc(p.location)}</b><br>${esc(p.total)} crash${p.total === 1 ? '' : 'es'}`).addTo(map)
-    })
-    for (const l of ['crashes', 'columns', 'locs']) map.on('mouseleave', l, () => { map.getCanvas().style.cursor = ''; popup.remove() })
-    return () => { popup.remove(); map.remove(); mapRef.current = null }
+    return openMap(box.current, { center: [-118.3, 34], zoom: 14, onStyle: (map) => {
+      const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'ciq-pop' })
+      map.setMaxPitch(70)
+      map.setPitch(PITCH_3D)
+      // Our layers need only the style, not basemap tiles: they are added here, before the first tile arrives.
+      for (const l of dataLayers()) addDataLayer(map, l)
+      mapRef.current = map
+      setReady(true)
+      map.on('rotate', () => setBearing(map.getBearing()))
+      map.on('moveend', () => setView((v) => v + 1))
+      map.once('remove', () => { popup.remove(); if (mapRef.current === map) { mapRef.current = null; setReady(false) } })
+      map.on('mousemove', 'crashes', (e) => {
+        const p = e.features?.[0]?.properties
+        if (!p) return
+        map.getCanvas().style.cursor = 'pointer'
+        popup.setLngLat(e.lngLat).setHTML(`<b>${esc(p.type)}</b><br>${esc(p.date)}${p.hour ? ` · ${esc(p.hour)}` : ''} · ${esc(p.sev)}${p.road ? `<br>${esc(p.road)} involved` : ''}${p.approx ? '<br>Approximate location (usually within 0.5 mi)' : ''}`).addTo(map)
+      })
+      map.on('mousemove', 'columns', (e) => {
+        const p = e.features?.[0]?.properties
+        if (!p) return
+        popup.setLngLat(e.lngLat).setHTML(`<b>${esc(p.location)}</b><br>${esc(p.count)} ${esc(String(p.cat).toLowerCase())} · ${esc(p.total)} crashes here`).addTo(map)
+      })
+      map.on('mousemove', 'locs', (e) => {
+        const p = e.features?.[0]?.properties
+        if (!p || map.queryRenderedFeatures(e.point, { layers: ['columns', 'crashes'] }).length) return
+        popup.setLngLat(e.lngLat).setHTML(`<b>${esc(p.location)}</b><br>${esc(p.total)} crash${p.total === 1 ? '' : 'es'}`).addTo(map)
+      })
+      for (const l of ['crashes', 'columns', 'locs']) map.on('mouseleave', l, () => { map.getCanvas().style.cursor = ''; popup.remove() })
+    } })
   }, [])
 
   // review list (#97): while a point is being picked, the next map click returns it
@@ -147,7 +126,7 @@ export default function ProfileMap({ line, crashes = [], locations = [], highlig
   useEffect(() => {
     const map = mapRef.current
     if (!ready || !map || !line?.length) return
-    map.getSource('corridor').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: line.map(([la, lo]) => [lo, la]) } })
+    setLayerData(map, 'corridor', { type: 'Feature', geometry: { type: 'LineString', coordinates: line.map(([la, lo]) => [lo, la]) } })
     fit(false)
   }, [ready, line, align]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -155,14 +134,14 @@ export default function ProfileMap({ line, crashes = [], locations = [], highlig
   useEffect(() => {
     const map = mapRef.current
     if (!ready || !map) return
-    map.getSource('crashes').setData({ type: 'FeatureCollection', features: shown.filter((c) => c.lat != null && c.lon != null).map((c) => ({
+    setLayerData(map, 'crashes', { type: 'FeatureCollection', features: shown.filter((c) => c.lat != null && c.lon != null).map((c) => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [c.lon, c.lat] },
       properties: { color: colorOf.get(catOf(dim, c)) || '#6B7682', dim: Boolean(highlight && !highlight.has(c.crash_id)),
         hollow: dim === 'severity' && HOLLOW.has(catOf(dim, c)), vru: isVru(c), road: vruWho(c), big: c.severity === 'K' || c.severity === 'A', type: (c.collision_type || 'Crash').toLowerCase(), date: c.date || '',
         hour: c.hour != null ? `${String(c.hour).padStart(2, '0')}:00` : '', sev: c.severity,
         approx: c.location_source === 'approximate' || c.location_source === 'address_nad' },
     })) })
-    map.getSource('columns').setData(is3d ? columns(locations, shown, dim, cats, scale.h, scale.r) : EMPTY)
+    setLayerData(map, 'columns', is3d ? columns(locations, shown, dim, cats, scale.h, scale.r) : EMPTY)
   }, [ready, shown, dim, cats, colorOf, locations, is3d, highlight, scale])
 
   // Names as HTML markers (no glyph server needed), only for the top 5 of the page's current ranking (`top`; else by
@@ -174,7 +153,7 @@ export default function ProfileMap({ line, crashes = [], locations = [], highlig
     if (!ready || !map) return
     const n = new Map()
     for (const c of shown) if (c.location_id) n.set(c.location_id, (n.get(c.location_id) || 0) + 1)
-    map.getSource('locs').setData({ type: 'FeatureCollection', features: locations.map((l) => ({
+    setLayerData(map, 'locs', { type: 'FeatureCollection', features: locations.map((l) => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [l.lon, l.lat] },
       properties: { location: l.name, total: n.get(l.id) || 0 },
     })) })

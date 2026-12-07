@@ -5,23 +5,31 @@ import network from '../__fixtures__/network.json'
 import { locationPoints } from '../lib/mapcats'
 
 const calls = []
-vi.mock('maplibre-gl', () => {
+// The map comes from the shared package: mock the package, not MapLibre.
+vi.mock('@aitt/map', () => {
   class Map {
-    constructor(o) { this.o = o; this.bearing = o.bearing || 0; this.handlers = {}; this.sources = {}; calls.push(['new', o]) }
-    on(ev, a, b) { const fn = b || a; (this.handlers[ev] ||= []).push(fn); if (ev === 'load') setTimeout(() => fn(), 0) }
-    getSource(id) { return (this.sources[id] ||= { setData: (d) => { this.sources[id].data = d; calls.push(['data', id, d]) } }) }
+    constructor(o) { this.o = o; this.bearing = o.bearing || 0; this.handlers = {}; calls.push(['new', o]) }
+    on(ev, a, b) { const fn = b || a; (this.handlers[ev] ||= []).push(fn) }
+    once(ev, fn) { this.on(ev, fn) }
+    setMaxPitch() {}
+    setPitch(p) { calls.push(['pitch', p]) }
     cameraForBounds() { return { center: [-118.3, 33.9], zoom: 15 } }
     jumpTo(o) { calls.push(['jump', o]) }
     easeTo(o) { calls.push(['ease', o]); if (o.bearing != null) { this.bearing = o.bearing; (this.handlers.rotate || []).forEach((f) => f()) } }
     getBearing() { return this.bearing }
     getCanvas() { return { style: {} } }
-    remove() {}
+    remove() { (this.handlers.remove || []).forEach((f) => f()) }
   }
   class Popup { setLngLat() { return this } setHTML() { return this } addTo() { return this } remove() {} }
   class Marker { constructor(o) { calls.push(['marker', o]) } setLngLat() { return this } addTo() { return this } remove() {} }
-  return { Map, Popup, Marker, setWorkerUrl: () => {} }   // maplibre-gl 6: named exports only (no default)
+  return {
+    maplibregl: { Popup, Marker }, ATTRIBUTION: '', skinStyle: (skin, o) => ({ skin, ...o }),
+    createMap: async (o) => { const m = new Map(o); o.onStyle?.(m); return m },
+    addDataLayer: (map, spec) => calls.push(['layer', spec.id, spec]),
+    setLayerData: (map, id, d) => calls.push(['data', id, d]),
+  }
 })
-vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}))
+vi.mock('@aitt/map/style.css', () => ({}))
 
 const { default: ProfileMap } = await import('./ProfileMap')
 const C = crashes.crashes.filter((c) => c.lat != null).map((c, i) => ({ ...c, location_id: network.intersections[i % 3].id }))
@@ -37,6 +45,9 @@ describe('ProfileMap', () => {
     expect(last('jump')[1].pitch).toBe(55)
     expect(last('jump')[1].bearing).toBe(-45)                       // north–south corridor → shown on the diagonal
     expect(last('data', 'columns')[2].features.length).toBeGreaterThan(0)
+    // drawn through the package: the Day skin over our basemap, and our four data layers
+    expect(last('new')[1].style('http://x/pieces.json')).toMatchObject({ skin: 'day', basemapUrl: 'pmtiles://http://x/pieces.json' })
+    expect(calls.filter((c) => c[0] === 'layer').map((c) => c[1])).toEqual(['corridor', 'locs', 'crashes', 'columns'])
   })
 
   it('labels at most the top 5 of the ranking plus the selected location, beside the column (#272)', async () => {
