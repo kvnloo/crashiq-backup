@@ -79,7 +79,8 @@ details.adv[open] summary::after { content: "−"; }
 
 
 /* The map (@aitt/map) draws in its own box inside .ciq-map; its credits sit on our dark surface */
-.ciq-map-box { position: absolute; inset: 0; }
+/* .maplibregl-map sets position: relative; the box must still fill .ciq-map */
+.ciq-map .ciq-map-box, .ciq-map .ciq-map-box.maplibregl-map { position: absolute; inset: 0; }
 .ciq-map { font-family: var(--font-body); }
 .maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--surface) 80%, transparent) !important; color: var(--muted); }
 .maplibregl-ctrl-attrib a { color: var(--fg); }

@@ -5,6 +5,8 @@ import react from '@vitejs/plugin-react'
 // Prod: FastAPI serves this build and strips /api itself, so the same URLs work.
 export default defineConfig({
   plugins: [react()],
+  // @aitt/map ships its source and loads MapLibre's worker as a file (?url): the dev server must not pre-bundle it.
+  optimizeDeps: { exclude: ['@aitt/map'] },
   server: {
     port: 3000,
     strictPort: true,
