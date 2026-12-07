@@ -100,6 +100,9 @@
 .ciq-pop .maplibregl-popup-content { background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 6px;
   font: 12px var(--font-body); padding: 8px 10px; }
 .ciq-pop .maplibregl-popup-tip { display: none; }
+/* Hover popups never take the pointer. Near the map's left or right edge the popup opens beside the pointer and
+   covers it; the map then saw the mouse leave and closed the popup at once (no popup on a column by the edge). */
+.ciq-pop .maplibregl-popup-content { pointer-events: none; }
 @media (max-width: 920px) {
   .profile .mapcol { height: 72vh; }
   .map-legend2 { left: 8px; right: 8px; bottom: 26px; padding: 8px; }
