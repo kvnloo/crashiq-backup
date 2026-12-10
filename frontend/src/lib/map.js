@@ -3,12 +3,14 @@
 import '@aitt/map/style.css'
 import { ATTRIBUTION, createMap, skinStyle } from '@aitt/map'
 
-// Where the map files live. The US pieces are not online yet, so the defaults are the local map server
-// (aitt-map on port 5199); set these in .env for another place.
+// Where the map files live. The basemap is the California file on our tile host. Fonts and icons ship in the
+// package and are copied into public/map at build time (scripts/copy-map-files.mjs), so the app serves them itself.
+// Set these in .env to use another place (for example the local map server on port 5199).
 const env = import.meta.env || {}
-export const BASEMAP_URL = env.VITE_MAP_BASEMAP_URL || 'http://localhost:5199/data/us/pieces.json'
-export const FONTS_URL = env.VITE_MAP_FONTS_URL || 'http://localhost:5199/fonts/{fontstack}/{range}.pbf'
-export const SPRITE_URL = env.VITE_MAP_SPRITE_URL || 'http://localhost:5199/sprites/v4/light'
+const here = typeof location === 'undefined' ? '' : location.origin
+export const BASEMAP_URL = env.VITE_MAP_BASEMAP_URL || 'https://tiles.aitransportationtools.com/basemap/v20261114.pmtiles'
+export const FONTS_URL = env.VITE_MAP_FONTS_URL || `${here}/map/fonts/{fontstack}/{range}.pbf`
+export const SPRITE_URL = env.VITE_MAP_SPRITE_URL || `${here}/map/sprites/v4/light`
 
 // Marks drawn on the map. The Day skin is light, so outlines and rings are dark ink.
 export const MAP_INK = '#14181C'
