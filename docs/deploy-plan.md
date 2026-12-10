@@ -18,7 +18,8 @@ Written by the PM session for the user. **Nothing here has been done.** Deploy w
 ## What "deploy" means here: three steps, each needs its own yes
 1. **Update the beta to current `main`.** In `repos/crashiq-live`: `git pull`, then
    `deploy\windows\install.ps1`. Brings in #491. About 5 minutes; the beta restarts.
-2. **Put our own basemap on the beta.** Two routes (see "The map" below). **You decide** which.
+2. **Put our own basemap on the beta.** You chose the new map (route B, see "The map" below); it needs the package
+   published first, which waits for your yes.
 3. **Open it to paying users.** A different job: a rented server, accounts, billing and terms (see "Paid launch").
 
 ## Hosting
@@ -56,7 +57,14 @@ fonts) and the **package** the app is built with.
 | What it needs | One change to the tile host's allowed list (a Cloudflare change) | Publish the package (push + tag), then point the app at the online California file |
 | Code | Small swap; Leaflet stays | Both maps redrawn on the shared package; Leaflet and MapLibre removed from CrashIQ |
 
-- **You decide:** A now and B later, or wait and go straight to B. Both use the Day style.
+- **Decided (user, 2026-12-10):** the new map (route B) replaces the old one; the old map goes away; the back end
+  stays as it is. Route A (#492, #493) is superseded. PR #496 checks the new map against the old one feature by
+  feature (43 checks, all matching after two fixes).
+- **Publishing route B needs, in order (each waits for your yes):** push the `aitt-map` repo and tag 1.x; change
+  CrashIQ's `frontend/package.json` from the file on this PC to that tag; set the online addresses for the map file,
+  fonts and icons (`VITE_MAP_BASEMAP_URL`, `VITE_MAP_FONTS_URL`, `VITE_MAP_SPRITE_URL`); put the fonts and icons on the
+  tile host if they are not there. The California file is already online. The US pieces (17 GB) are over the tile
+  host's free 10 GB, so they would cost money or stay off.
 - **You decide:** the severity colours were checked for a dark map. On the light map the grey property-damage
   columns are fainter. The colour check should be repeated on the light map before it goes live.
 - The tile host only answers a fixed list of app addresses (`aitt-map/docs/HOSTING.md`). Any new address has to be
@@ -85,13 +93,14 @@ fonts) and the **package** the app is built with.
   2026-12-10 and should be green before the pull.
 
 **Before our own map goes on the beta**
-- Choose route A or B (above).
-- Route A: widen the tile host's allowed list. Route B: publish the package.
+- Publish the package and set the online map addresses (above). Merge #496, then the new-map branch.
 - Repeat the colour check on the light map.
 
 **Open PRs**
 - #494 (CMF load): one test fails on Linux (a line-ending fault in the test). Back with Engineering.
-- #492 / #493 (basemap, route A): held for the allowed-list problem.
+- #492 / #493 (basemap, route A): superseded by the new map; left open until you say to close them.
+- #496 (new map matches the old one): waiting for another session's review; cannot reach `main` until the package
+  is published.
 - #310 (street-name cleaner): parked by the user until after shipping; conflicts with `main`.
 
 **Decisions still with the user**
@@ -115,6 +124,6 @@ fonts) and the **package** the app is built with.
 
 ## Order I propose
 1. You say yes to step 1 (update the beta to `main`). Low risk.
-2. You choose the map route. The session that owns it makes the change; a different session reviews it.
+2. You say yes to publishing the map package. Then the new map is merged and goes on the beta.
 3. Tester refreshes the screen tests and re-runs the full check on the beta.
 4. Paid launch is planned separately once the beta has the new map.

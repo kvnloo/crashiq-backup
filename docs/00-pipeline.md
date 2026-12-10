@@ -24,6 +24,11 @@ independently and files `bug` issues with a failing test, which go round the sam
 (Hermes ran this until 2026-10-18; the "Hermes built-in" column is history.)
 
 ## User direction log
+- **2026-12-10 (user, by voice, relayed to the PM session): the new map replaces the old one.** "The old one just
+  goes away. And the new one we have to use ... make sure whatever existing ... is linked, wired properly, everything
+  is functionally working; we need to test and make sure everything existing, what was there, is replicated and
+  working properly." The back end stays as it is. Work: branch `map/aitt-map-v1`, parity check and fixes in PR #496.
+  Publishing the map package and any deploy still wait for the user's yes.
 - **2026-12-10 (user, PM session): our own basemap goes into CrashIQ; nothing goes live without the user's yes.**
   "Bring the finished California basemap from the aitt-map repo (Day style, built locally) into CrashIQ." "Do not
   deploy or publish anything, CrashIQ or the newer aitt-map build. Deploy waits for my yes. Bring every traffic
