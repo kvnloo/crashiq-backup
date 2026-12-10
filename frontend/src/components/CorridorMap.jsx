@@ -91,6 +91,8 @@ export default function CorridorMap({
         if (m === 'draw') add?.(latLon(e.lngLat)); else if (m === 'add') addInt?.(latLon(e.lngLat))
       })
       map.on('dblclick', () => { if (live.current.mode === 'draw') live.current.onFinish?.() })
+      // the corridor map stays north-up and flat, as it always has: no turning or tilting by mouse, touch or keys
+      map.dragRotate.disable(); map.touchZoomRotate.disableRotation(); map.touchPitch.disable(); map.keyboard.disableRotation()
       map.once('remove', () => { if (mapRef.current === map) { mapRef.current = null; setReady(false) } })
       mapRef.current = map
       setReady(true)
@@ -145,6 +147,8 @@ export default function CorridorMap({
     const end = (idx, letter, tip) => {
       const m = mark(map, { className: 'ciq-end', html: `<span>${letter}</span>`, size: 26, at: line[idx], tip, tipAnchor: 'right', draggable: mode !== 'draw' })
       m.marker.on('dragend', () => live.current.onMoveEnd?.(idx, latLon(m.marker.getLngLat())))
+      // while drawing, the last point sits under the B mark, so the finishing double-click lands on the mark
+      m.el.addEventListener('dblclick', () => { if (live.current.mode === 'draw') live.current.onFinish?.() })
       marks.push(m)
     }
     if (line?.length >= 1) end(0, 'A', 'Study start (A)')
