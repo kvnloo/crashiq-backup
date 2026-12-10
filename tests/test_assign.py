@@ -139,9 +139,27 @@ def n_main():
 
 
 def test_gps_crash_on_another_street_in_the_buffer_is_excluded():
-    a = one(named("c", 60, 800, "ALLEY", "PARKING LOT"), n=n_main())
+    a = one(named("c", 60, 800, "ALLEY", "LOADING DOCK"), n=n_main())
     assert (a["kind"], a["rule"]) == ("excluded", "not_on_corridor_street")
     assert one(named("c", 60, 800, "MAIN ST", "SECOND ST"), n=n_main())["kind"] == "segment"
+
+
+def test_a_gps_crash_marked_parking_lot_or_private_property_is_non_trafficway():
+    # user 2026-12-10; MMUCC 5th ed. C2 subfield 2 "Non-Trafficway": out of the analysis, listed under its rule
+    a = one(named("c", 60, 800, "MAIN ST (PARKING LOT)", "SECOND ST"), n=n_main())
+    assert (a["kind"], a["rule"], a["location_id"]) == ("excluded", "non_trafficway", None)
+    a = one(named("c", 0, 0, "MAIN ST", "PRIVATE PROPERTY"), n=n_main())               # inside an influence area
+    assert (a["kind"], a["rule"]) == ("excluded", "non_trafficway")
+
+
+def test_a_gps_crash_at_a_driveway_stays_in_the_analysis():
+    # a driveway where it meets the roadway is a trafficway crash (MMUCC "Trafficway, On Road", example 3)
+    assert one(named("c", 60, 800, "MAIN ST", "PRIVATE DRIVEWAY"), n=n_main())["kind"] == "segment"
+
+
+def test_a_parking_lot_crash_off_the_corridor_keeps_its_own_rule():
+    a = one(named("c", 5000, 800, "MAIN ST", "PARKING LOT"), n=n_main())
+    assert (a["kind"], a["rule"]) == ("excluded", "outside_buffer")
 
 
 def test_blank_road_fields_are_kept():

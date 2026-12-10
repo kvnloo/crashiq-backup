@@ -160,37 +160,52 @@ def test_gps_crash_with_not_stated_is_assigned_by_its_gps():
     assert c["location_source"] == "gps" and not c.get("review_reason") and not c.get("exclude_rule")
 
 
-def test_private_property_has_its_own_reason():
-    assert _no_cross("PRIVATE PROPERTY")[1].get("exclude_rule") == "private_property"
+# -- Non-trafficway crashes (user 2026-12-10): a crash the report marks PRIVATE PROPERTY or PARKING LOT is a
+# non-trafficway crash (MMUCC 5th ed., C2 Crash Classification, subfield 2 "Non-Trafficway"): out of the analysis,
+# listed under its own rule. This replaces the private_property rule (#94) and the #397 house-address placement.
+def test_private_property_is_non_trafficway():
+    out, c = _no_cross("PRIVATE PROPERTY")
+    assert c.get("exclude_rule") == "non_trafficway" and "location_label" not in c
+    assert out["cleaning"]["no_coords_non_trafficway"] >= 1
 
 
-@pytest.mark.parametrize("p, s", [("440 W MANCHESTER BLVD (PARKING LOT)", "PRIVATE PROPERTY"),
-                                  ("PRIVATE PROPERTY", "440 W MANCHESTER BLVD (PARKING LOT)")])
-def test_private_property_with_a_house_address_on_the_corridor_is_d5(p, s):
-    # #397 (user 2026-11-04): it happened on the segment in front of that address
-    keys = [street_key("West Manchester Boulevard")]
-    roads = [p, s]
-    on = [i for i, r in enumerate(roads) if crashes._names_street(r, keys)]
-    assert crashes.house_address(roads, on, keys) == {"number": 440, "street": "W MANCHESTER BLVD"}
+@pytest.mark.parametrize("value", ["PARKING LOT", "IN-N-OUT PARKING LOT", "PRIVATE PROPERTY (ARCO)"])
+def test_a_parking_lot_is_non_trafficway(value):
+    assert _no_cross(value)[1].get("exclude_rule") == "non_trafficway"
 
 
-def test_private_property_with_a_house_address_goes_to_d5_labelled_in_front_of_it():
+def test_private_property_at_a_house_address_is_non_trafficway_not_placed_in_front_of_it():
     d = _fixture(no_gps=True)
     _, r = _row(d, 9200001)
     r["PrimaryRoad"], r["SecondaryRoad"] = "11800 CRENSHAW BLVD (PARKING LOT)", "PRIVATE PROPERTY"
     out = crashes.pull(STUDY, NET_X, Ckan(FakeCkan(d)))
     c = next(c for c in out["crashes"] if c["crash_id"] == "9200001")
+    assert c["exclude_rule"] == "non_trafficway" and not c.get("review_reason") and "house_address" not in c
+    assert "location_label" not in c
+
+
+def test_a_house_address_with_no_private_property_or_parking_lot_is_still_d5():
+    d = _fixture(no_gps=True)
+    _, r = _row(d, 9200001)
+    r["PrimaryRoad"], r["SecondaryRoad"] = "11800 CRENSHAW BLVD", "NOT STATED"
+    out = crashes.pull(STUDY, NET_X, Ckan(FakeCkan(d)))
+    c = next(c for c in out["crashes"] if c["crash_id"] == "9200001")
     assert c.get("exclude_rule") is None and c["review_reason"] == "house_address"
-    assert c["house_address"] == {"number": 11800, "street": "CRENSHAW BLVD"}
     assert c["location_label"] == "in front of 11800 CRENSHAW BLVD"
-    assert "no_coords_private_property" not in out["cleaning"]
-    from crashiq import export
-    assert export._roads(c) == "11800 CRENSHAW BLVD (PARKING LOT) / PRIVATE PROPERTY (in front of 11800 CRENSHAW BLVD)"
 
 
-def test_private_property_without_a_house_address_stays_excluded():
-    out, c = _no_cross("PRIVATE PROPERTY")                       # #94, unchanged by #397
-    assert c["exclude_rule"] == "private_property" and "location_label" not in c
+@pytest.mark.parametrize("value", ["DRIVEWAY", "PRIVATE DRIVEWAY", "DWY TO 11800 CRENSHAW BLVD", "PARK AVE", "PARKING"])
+def test_a_driveway_is_not_non_trafficway(value):
+    # a crash at a driveway where it meets the roadway is a trafficway crash (MMUCC "Trafficway, On Road", example 3)
+    assert crashes.non_trafficway({"primary_road": "CRENSHAW BLVD", "secondary_road": value}) is None
+
+
+def test_the_words_that_mark_a_non_trafficway_crash():
+    nt = crashes.non_trafficway
+    assert nt({"primary_road": "8451 S. CRENSHAW BLVD", "secondary_road": "PARKING LOT"}) == "parking lot"
+    assert nt({"primary_road": "3120 HOLLYPARK DR (PRIVATE PROPERTY)", "secondary_road": "CRENSHAW BLVD"}) == "private property"
+    assert nt({"primary_road": "CRENSHAW BLVD", "secondary_road": "W 144TH ST"}) is None
+    assert nt({"primary_road": None, "secondary_road": ""}) is None
 
 
 def test_a_real_side_street_is_still_a_side_street():

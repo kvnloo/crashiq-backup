@@ -9,6 +9,8 @@ Rules (docs/03-requirements.md R2.3-4):
 4. Otherwise → `excluded`, with the reason. Grade separations (N7, #67, `grade.py`): a crash on a road passing
    over or under the corridor → `grade_separated_crossing`; on a freeway corridor only CHP IsFreeway crashes count. Crashes the pull already ruled out (`exclude_rule`, e.g. a side street
    that isn't one of the corridor's intersections, #39) are `excluded` under that rule: listed, not dropped.
+   A report marked PRIVATE PROPERTY or PARKING LOT is a non-trafficway crash (MMUCC 5th ed. C2 subfield 2; user
+   2026-12-10) → `excluded`, `non_trafficway`. A driveway meeting the roadway is not: it stays in.
 5. Road-name check for GPS crashes (#53, the #39 rule): a crash in an influence area or the buffer whose report
    names neither the corridor nor (at an intersection) that cross street → `excluded`, `not_on_corridor_street`.
    Blank road fields are kept. A GPS point more than 400 ft (plus the reported offset) from the intersection the
@@ -109,8 +111,15 @@ def assign(crashes: list[dict], net: dict, radius_ft: float, buffer_ft: float, i
                 if math.hypot(x - sx, y - sy) > GPS_CHECK_FT + off:
                     base["gps_check"] = "far_from_stated_intersection"
                     base["stated_location_id"] = st["id"]
+        # Marked PRIVATE PROPERTY or PARKING LOT: a non-trafficway crash (MMUCC 5th ed. C2, subfield 2; user
+        # 2026-12-10, crashes.non_trafficway). Where it would otherwise count, it is listed under its own rule.
+        non_tw = crashes_mod.non_trafficway(c) is not None
         if cands:
             d, it, rule = _pick_intersection(cands)
+            if non_tw:
+                out.append({**base, "kind": "excluded", "location_id": None, "distance_ft": round(d, 1),
+                            "rule": "non_trafficway"})
+                continue
             if gps and _names(c, corridor_keys + grade.intersection_keys(it)) is False:
                 # #53 / #39: GPS in the influence area, but the report names neither the corridor nor this cross
                 # street (a parking aisle, alley or parallel street)
@@ -130,6 +139,10 @@ def assign(crashes: list[dict], net: dict, radius_ft: float, buffer_ft: float, i
         if d_ft > buffer_ft:
             out.append({**base, "kind": "excluded", "location_id": None, "distance_ft": round(d_ft, 1),
                         "rule": off_rule or "outside_buffer"})
+            continue
+        if non_tw:
+            out.append({**base, "kind": "excluded", "location_id": None, "distance_ft": round(d_ft, 1),
+                        "rule": "non_trafficway"})
             continue
         seg = next((s for s in segs if s["from_station_ft"] <= p.station_ft <= s["to_station_ft"]), None)
         if seg is None:   # station falls in a stub the network dropped (within 50 ft of a terminus intersection)

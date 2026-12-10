@@ -599,7 +599,7 @@ const RULE_LABEL = { outside_buffer: 'outside the corridor buffer', outside_stud
   fars_off_corridor: 'fatal, FARS places it elsewhere on its roads',
   cross_street_not_on_corridor: 'at a cross street off the corridor', freeway: 'on a freeway or ramp',
   grade_separated_crossing: 'on a road over or under the corridor', not_on_corridor_street: 'on another street',
-  private_property: 'on private property', user_excluded: 'excluded by you', no_segment: 'not on a study segment',
+  private_property: 'on private property', non_trafficway: 'non-trafficway (private property or parking lot)', user_excluded: 'excluded by you', no_segment: 'not on a study segment',
   not_on_freeway: 'not on the freeway', ramp: 'on a freeway ramp' }
 // short labels so the line stays one line at the 400 px column; the T1 row labels (ⓘ, export) carry the full wording
 const QUALITY = [['located_gps', 'GPS', 'q-gps', "Located by the officer's GPS"],

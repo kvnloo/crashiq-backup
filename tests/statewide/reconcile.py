@@ -34,6 +34,7 @@ BUCKETS = [  # (key, label, cause)
     ("gps_rule_excluded", "GPS crash now excluded by a pull rule", "#74 / #82 / #67 rules"),
     ("no_cross_review", "No cross street: kept for review instead of excluded or missed", "#82 / #94 (user decision)"),
     ("private_property", "Private property: its own exclusion rule", "#82"),
+    ("non_trafficway", "Non-trafficway (private property or parking lot): its own exclusion rule", "user 2026-12-10"),
     ("found_located", "Newly found and located", "search fixes in this run (run 2: #80 #83 #111 #113; run 5: #155)"),
     ("found_unlocated", "Newly found, no location (review)", "search fixes in this run (run 2: #80 #83 #111 #113; run 5: #155)"),
     ("found_excluded", "Newly found, excluded (side street / other rule)", "search fixes in this run (run 2: #80 #83 #111 #113; run 5: #155)"),
@@ -107,6 +108,8 @@ def bucket(c1: dict | None, c2: dict | None, core: str, refiled: set[str], ctx: 
         return "no_cross_review"
     if r2 == "private_property":
         return "private_property"
+    if r2 == "non_trafficway":
+        return "non_trafficway"
     if c1 is None:
         return {"located": "found_located", "unlocated": "found_unlocated"}.get(s2, "found_excluded")
     if c2 is None:

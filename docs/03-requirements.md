@@ -314,7 +314,8 @@ Resume: confirm R2.5 (intersection-only mode), settle runtime/build agent, then 
   a stated commit, the same crash and severity definitions). Rules: `CLAUDE.md`.
 - **No cross street DECIDED (user, 2026-10-19, PM session):** a crash with no GPS whose report names the corridor but
   no cross street (`NOT STATED`, blank) goes to the review list for the engineer to place or exclude; it is not
-  auto-excluded. `private_property` stays excluded. Build: #94.
+  auto-excluded. `private_property` stays excluded. Build: #94. (Since 2026-12-10 PRIVATE PROPERTY reports are
+  `non_trafficway`; see "Parking-lot and driveway crashes".)
 - **#52 safety tables DECIDED (user, 2026-10-20, PM session):** (1) **PCF categories:** the 24 official SWITRS
   categories, with the Vehicle Code section → category crosswalk rebuilt from CHP's own output (TIMS SWITRS records
   carry both PCF_VIOLATION and PCF_VIOL_CATEGORY). Keep sections that map to one category in ≥ 99% of records; list
@@ -541,12 +542,41 @@ Resume: confirm R2.5 (intersection-only mode), settle runtime/build agent, then 
   - a KA crash at an intersection whose **control isn't known** (no OSM signal or stop tag) gets the signalized price
     ($2,379,000, the lower one), and the row is marked "control unknown".
   The prices sit in a cited reference table; every cost shown is computed by code from it.
+- **Parking-lot and driveway crashes DECIDED (user, 2026-12-10, PM session):** "Standing rule: every method follows
+  the guideline. A crash at a driveway where it meets the roadway is a roadway segment crash and stays in the analysis
+  (HSM driveway-related segment crash). A crash fully inside a parking lot is a non-trafficway crash under the MMUCC
+  trafficway definition. Keep it out of the HSM and LRSM analysis, but list it separately and label it." Asked how to
+  tell from the data, the user chose "All non-trafficway": every crash the report marks parking lot or private
+  property is kept out, listed separately and labelled.
+  - **Rule in the code:** a report whose primary or secondary road field says PRIVATE PROPERTY or PARKING LOT is
+    excluded under `non_trafficway` (label: "non-trafficway: private property or parking lot"), counted and listed
+    like every other exclusion, never dropped. It applies with or without GPS (`crashes.non_trafficway`, used in
+    `crashes.sort_no_gps` and `assign.assign`). A crash already outside the buffer or the study limits keeps that
+    rule. A report that says DRIVEWAY is not on the list and is treated as before.
+  - **Source, checked against the text:** MMUCC Guideline, 5th edition (2017), element C2 Crash Classification,
+    subfield 2 "Characteristics": 01 Trafficway, On Road; 02 Trafficway, Not on Road; 03 Non-Trafficway. Its glossary:
+    Non-Trafficway is used when "the unstabilized situation originates outside the boundaries of the trafficway and
+    no harmful event occurs within the boundaries of the trafficway", with the example of a vehicle in a parking
+    aisle hitting a parked vehicle. For driveways: "Trafficway, On Road", example 3, "A motor vehicle backs out of a
+    private driveway, into the trafficway, and crashes into another motor vehicle on the roadway."
+  - **Known limits, stated to the user before the choice:** (1) ANSI D16-2017 section 2.5.22.1 (seen only as a search
+    excerpt, not the full text) counts parking lot ways in lots open to the public as trafficways; CCRS does not say
+    aisle or way, so those few are set aside too. (2) CCRS has no trafficway field; the report's words are the only
+    marker, and they cannot show a harmful event on the roadway. (3) The HSM section for driveway-related segment
+    crashes has not been checked against the HSM text (none is available to the sessions); no HSM section number is
+    cited until the user supplies the pages.
+  - **Replaces:** the `private_property` rule (#94) and the #397 placement of PRIVATE PROPERTY house addresses in front
+    of the address. Effect on the recorded Crenshaw pull (Marine Ave to W 132nd St, 2021-2025): 12 reports with no GPS
+    are `non_trafficway` (two of them, one C and one O, were kept before), and one GPS report ("15001 CRENSHAW
+    BOULEVARD (PARKING LOT)", O) is set aside when crashes are assigned. #310 stays parked.
 - **Private property with a house address DECIDED (user, 2026-11-04, PM chat; #397):** "explain what happened when a
   crash happened at an address. It has happened in the roadway segment in front of the house. So we just document it,
   point to saying it, identify the crash saying it happened in front of the house. That's it." A report that says
   PRIVATE PROPERTY but gives a house address on the corridor street is a house-address crash (D5, #283). It is placed,
   approximate, on the segment in front of that address and labelled "in front of <number> <street>". PRIVATE PROPERTY
-  with no house address stays excluded (#94).
+  with no house address stays excluded (#94). **Replaced 2026-12-10:** a report marked PRIVATE PROPERTY or PARKING
+  LOT is a non-trafficway crash with or without a house address; see "Parking-lot and driveway crashes". A house
+  address with neither marking is still placed in front of the address.
 - **County address-point licences: no emails DECIDED (user, 2026-11-04, PM chat; #393):** "no emails to anyone".
   County layers without a cleared licence for paid use (Riverside, San Joaquin) are used for measurement only, never in
   the hosted app. Nobody writes to the counties.

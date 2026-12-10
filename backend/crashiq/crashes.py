@@ -585,6 +585,24 @@ def _drop_refiled(crashes: dict[str, dict], parties: dict[str, list], log: dict)
 NO_CROSS = {"", "NOTSTATED", "UNKNOWN", "UNK", "NA", "NONE", "NOSTREET", "PRIVATEPROPERTY"}
 
 
+# Non-trafficway crashes (user decision 2026-12-10, docs/03 "Parking-lot and driveway crashes"). MMUCC 5th edition
+# (2017), element C2 Crash Classification, subfield 2 "Characteristics", attribute 03 "Non-Trafficway": the crash
+# starts outside the trafficway and no harmful event happens within it (the MMUCC example is a vehicle in a parking
+# aisle hitting a parked vehicle). CCRS has no such field, so the report's own words decide: a road field that says
+# PRIVATE PROPERTY or PARKING LOT. Such a crash is kept out of the analysis and listed under `non_trafficway`.
+# A driveway is not on this list: a crash where a driveway meets the roadway is a trafficway crash (MMUCC
+# "Trafficway, On Road", example 3: a vehicle backs out of a private driveway into the trafficway) and stays in.
+_NON_TRAFFICWAY_WORDS = (("PARKINGLOT", "parking lot"), ("PRIVATEPROPERTY", "private property"))
+
+
+def non_trafficway(c: dict) -> str | None:
+    """'parking lot' or 'private property' when a road field of the report says so, else None."""
+    for word, label in _NON_TRAFFICWAY_WORDS:
+        if any(word in _squeeze(c.get(k)) for k in ("primary_road", "secondary_road")):
+            return label
+    return None
+
+
 def _mile_marker_on(roads: list, on_idx: list[int]) -> tuple[str | None, float] | None:
     """(prefix, postmile) when a road field gives a mile marker and the other one names the corridor (#319)."""
     from .mile_marker import marker
@@ -601,9 +619,9 @@ _NOT_A_NUMBER = re.compile(r"^\s*\d+\s*(?:FT|FEET|'|MI|MILES?|YDS?|YARDS?)\b")
 def house_address(roads: list, on_idx: list[int], corridor_keys) -> dict | None:
     """D5 (#283): a road field naming the corridor with a house number ("8451 S CRENSHAW BLVD", "GENEVA AV 1677"),
     the other field blank, a placeholder, 1-2 letters, or the same street. {"number", "street"} or None. Never a
-    route ("RT 101"), a numbered street ("AVENUE 200"), or a distance ("100 FT N OF ..."). PRIVATE PROPERTY with a
-    house address on the corridor is D5 too (#397, user 2026-11-04: it happened on the segment in front of that
-    address); without one it stays excluded under its own rule (#94). No house number when the number field is a ramp
+    route ("RT 101"), a numbered street ("AVENUE 200"), or a distance ("100 FT N OF ..."). A report marked PRIVATE
+    PROPERTY or PARKING LOT never gets here: it is a non-trafficway crash (user 2026-12-10, which replaces the #397
+    placement in front of the address). No house number when the number field is a ramp
     phrase ("380 EB OFF-RAMP TO EL CAMINO REAL" is I-380, not 380 El Camino Real), when the number is a route the report
     names, or when the report names a route that isn't one of the corridor's own: "18972 BEACH BLVD (SR-39)" on Beach
     Blvd (SR-39) stays D5 (PR #315)."""
@@ -656,6 +674,12 @@ def sort_no_gps(c: dict, allowed, recs: list, *, log: dict, other_city: Counter,
         log["no_coords_grade_separated"] += 1
         c["exclude_rule"] = "grade_separated_crossing"
         recs.append((c, "unmatched"))
+    elif non_trafficway(c):
+        # Marked PRIVATE PROPERTY or PARKING LOT: a non-trafficway crash (MMUCC C2, see non_trafficway above), with
+        # or without a house address. Out of the analysis, listed under its own rule (user 2026-12-10).
+        log["no_coords_non_trafficway"] = log.get("no_coords_non_trafficway", 0) + 1
+        c["exclude_rule"] = "non_trafficway"
+        recs.append((c, "unmatched"))
     elif (ha := house_address(roads, on_idx, corridor_keys)):
         # A house address on the corridor instead of a cross street (D5, #283): placed at its NAD address point
         # when there is one (placement.py), else on the review list with the TIGER address-range suggestion
@@ -670,15 +694,11 @@ def sort_no_gps(c: dict, allowed, recs: list, *, log: dict, other_city: Counter,
         c["review_reason"], c["mile_marker"] = "mile_marker", {"prefix": mm[0], "pm": mm[1]}
         recs.append((c, "unmatched"))
     elif _no_cross_street(roads, on_idx):
-        # The report gives no usable cross street ('NOT STATED', blank, 'PRIVATE PROPERTY', junk): where on
-        # the corridor it happened is unknown. Not a side street (#82): its own rule and count.
-        rule = "private_property" if any("PRIVATEPROPERTY" in _squeeze(rd) for rd in roads if rd) \
-            else "no_cross_street"
-        log[f"no_coords_{rule}"] = log.get(f"no_coords_{rule}", 0) + 1
-        if rule == "private_property":
-            c["exclude_rule"] = rule        # not on the corridor
-        else:
-            c["review_reason"] = rule       # user, 2026-10-19 (#94): on the corridor, place unknown -> review
+        # The report gives no usable cross street ('NOT STATED', blank, junk): where on the corridor it happened
+        # is unknown. Not a side street (#82): its own rule and count. User, 2026-10-19 (#94): on the corridor,
+        # place unknown -> the review list. (PRIVATE PROPERTY is non-trafficway, above.)
+        log["no_coords_no_cross_street"] = log.get("no_coords_no_cross_street", 0) + 1
+        c["review_reason"] = "no_cross_street"
         recs.append((c, "unmatched"))
     else:
         at_crossing = any(grade.same_road(k, x) for k in other for x in gs_keys)   # corridor, by an overpass

@@ -69,21 +69,32 @@ def test_live_severity_on_the_study_stretch(crenshaw):
     # 4 house addresses on Crenshaw written in both fields ("CRENSHAW BL" | "CRENSHAW BL 24413") were excluded as an
     # off-corridor cross street: now D5, placed at a NAD point or reviewed (#283); 3 PRIVATE PROPERTY reports with a
     # house address on Crenshaw (11312, 11306, 1210; one B, C, O each) are D5 too (#397), and their addresses are off
-    # the stretch: outside the study limits (#410)
-    assert dict(sev) == {"K": 1, "A": 6, "B": 48, "C": 82, "O": 196}
+    # the stretch: outside the study limits (#410).
+    # User 2026-12-10: a report marked PRIVATE PROPERTY or PARKING LOT is a non-trafficway crash (MMUCC C2), out of
+    # the analysis under `non_trafficway`. Two house-address reports that were kept before are now set aside:
+    # one C and one O (among 8451 S Crenshaw "PARKING LOT" x2, 11202 S Crenshaw "(PARKING LOT)", 24445 Crenshaw
+    # "(IN-N-OUT PARKING LOT)").
+    assert dict(sev) == {"K": 1, "A": 6, "B": 48, "C": 81, "O": 195}
 
 
-def test_house_addresses_off_the_study_stretch_are_outside_the_limits(crenshaw):
-    """#410 (user 2026-11-07, "Exclude: outside limits"): 11312 and 11306 Crenshaw are ~1.35 mi north of the
-    stretch, 1210 Crenshaw (Torrance) ~4 mi south (Tester on #402). Excluded with the reason, not sent to review."""
+def test_private_property_house_addresses_are_non_trafficway(crenshaw):
+    """11312, 11306 and 1210 Crenshaw are marked PRIVATE PROPERTY. They were house-address crashes outside the study
+    limits (#397, #410); since the user's 2026-12-10 decision they are non-trafficway crashes (MMUCC C2), set aside
+    at the pull under their own rule and never placed."""
     by_id = {c["crash_id"]: c for c in crenshaw["crashes"]}
     for cid in ("2000932", "2138243", "2301460"):
         c = by_id[cid]
-        assert c["exclude_rule"] == "outside_study_limits" and not c.get("review_reason"), c
-    assert by_id["2000932"]["address_point"]["tier"] == "address_tiger"            # 11312: ADDRFEAT, 61 ft off the line
-    p = by_id["2301460"]["address_point"]                                           # 1210, Torrance: ~617 ft off
-    assert p["tier"] == "address_point" and p["source"] == "Los Angeles County GIS (CAMS) address points"
-    assert p["lat"] < 33.9                                       # the Torrance point, not the Los Angeles (90019) one
+        assert c["exclude_rule"] == "non_trafficway" and not c.get("review_reason") and "address_point" not in c, c
+
+
+def test_live_non_trafficway_reports(crenshaw):
+    """Every Crenshaw report with no GPS that says PRIVATE PROPERTY or PARKING LOT, and only those."""
+    ids = sorted(c["crash_id"] for c in crenshaw["crashes"] if c.get("exclude_rule") == "non_trafficway")
+    assert ids == sorted(["1402207", "1402216", "1428842", "1472175", "1691371", "2000932", "2138243", "2252627",
+                          "2301460", "4389511", "4380556", "4470478"])
+    # one GPS report says it too ("15001 CRENSHAW BOULEVARD (PARKING LOT)"): set aside when crashes are assigned
+    gps = [c["crash_id"] for c in crenshaw["crashes"] if not c.get("exclude_rule") and crashes.non_trafficway(c)]
+    assert gps == ["1654378"]
 
 
 def test_live_replay_returns_every_recorded_crash(crenshaw):
