@@ -9,7 +9,7 @@ Conductor: `new-tool` (yours). Each stage has a lead skill plus helpers. A stage
 | 2 Requirements | grill-me, brainstorming, prompt-me | decision-questionnaire (O) | docs/03-requirements.md (locked) | done |
 | 3 Design | ai-agent-validation, oracle-spine, caltrans-traffic-expert, architecture-design, ux-design | architecture-diagram (B): picture of the system | docs/04-design.md | done (F1 open) |
 | 4 Build | fastapi-react-builder, backend-build, frontend-build, web-design, viz-design, tdd, karpathy-guidelines | claude-code (B): hand big coding jobs to Claude Code · test-driven-development (B) · xlsx + pdf (B): the exports · subagent-driven-development (O) | schemas + happy-path run end to end | done (frozen 2026-11-02) |
-| 5 Test | tool-testing, testing-strategy, code-review | dogfood (B): click through the app and find bugs · requesting-code-review (B): security scan · systematic-debugging (B) · adversarial-ux-test (O) · evaluation (O): model bake-off scoring | six-condition testing gate | done except #360 (2026-11-02) |
+| 5 Test | tool-testing, testing-strategy, code-review | dogfood (B): click through the app and find bugs · requesting-code-review (B): security scan · systematic-debugging (B) · adversarial-ux-test (O) · evaluation (O): model bake-off scoring | six-condition testing gate | done (#360 golden test passes on main since 2026-11-03, PR #381) |
 | 6 Oracle onboard | oracle-spine | — | context object round-trip with provenance | — |
 | 7 Ship | ship-it, deploy-checklist | github (B) · docker-management (O) | pre-ship checklist passes | — |
 | Paid launch | system-design, ship-it | stripe-projects / stripe-link-cli (O): payments · web-pentest (O): security test before charging money | accounts + billing + spend caps + terms | — |
@@ -24,6 +24,12 @@ independently and files `bug` issues with a failing test, which go round the sam
 (Hermes ran this until 2026-10-18; the "Hermes built-in" column is history.)
 
 ## User direction log
+- **2026-12-10 (user, PM session): our own basemap goes into CrashIQ; nothing goes live without the user's yes.**
+  "Bring the finished California basemap from the aitt-map repo (Day style, built locally) into CrashIQ." "Do not
+  deploy or publish anything, CrashIQ or the newer aitt-map build. Deploy waits for my yes. Bring every traffic
+  engineering choice back to me." This also records the 2026-11-16 direction PR #492 was built on (aitt-map `day`
+  style on every map, whatever the app theme). Which route goes in (PR #492 on the hosted California tiles, or branch
+  `map/aitt-map-v1` on package 1.x) is still the user's choice: `docs/deploy-plan.md`.
 - **2026-11-02 (user, PM chat): one TrafficIQ suite agent, later.** All tools will sit on the TrafficIQ website with
   one agent for the whole suite (not a CrashIQ-only bot). Its first CrashIQ job: read messy crash locations on the
   review list and suggest which real streets were meant; code places the crash, the engineer accepts or rejects,
