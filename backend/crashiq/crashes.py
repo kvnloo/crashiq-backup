@@ -67,7 +67,7 @@ def bbox(line: list[tuple[float, float]], margin: float) -> tuple[float, float, 
     return s, w, n, e
 
 
-PULL_FORMAT = 33    # bump when the cleaning changes what a cached pull holds (2: #75; 3: #80-#83, #94; 4: #113; 5: #111; 6: #121; 7: #52 heavy truck; 8: #52 PCF category; 9: #52 trailers; 10: #52 PCF 2024; 11: #132; 12: #142; 13: #147; 14: #154, #155; 15: #143; 16: #169; 17: #174; 18: #191; 19: #195; 20: #212; 21: unique_pair on; 22: #218; 23: #229; 24: #235; 25: name-cleaner rules; 26: TIGER union off, #243; 27: #247; 28: #255; 29: #319; 30: #318; 31: #329; 32: #70; 33: #283)
+PULL_FORMAT = 34    # bump when the cleaning changes what a cached pull holds (2: #75; 3: #80-#83, #94; 4: #113; 5: #111; 6: #121; 7: #52 heavy truck; 8: #52 PCF category; 9: #52 trailers; 10: #52 PCF 2024; 11: #132; 12: #142; 13: #147; 14: #154, #155; 15: #143; 16: #169; 17: #174; 18: #191; 19: #195; 20: #212; 21: unique_pair on; 22: #218; 23: #229; 24: #235; 25: name-cleaner rules; 26: TIGER union off, #243; 27: #247; 28: #255; 29: #319; 30: #318; 31: #329; 32: #70; 33: #283; 34: #497 non-trafficway)
 
 
 def cache_key(study: dict, net: dict) -> str:
@@ -592,15 +592,38 @@ NO_CROSS = {"", "NOTSTATED", "UNKNOWN", "UNK", "NA", "NONE", "NOSTREET", "PRIVAT
 # PRIVATE PROPERTY or PARKING LOT. Such a crash is kept out of the analysis and listed under `non_trafficway`.
 # A driveway is not on this list: a crash where a driveway meets the roadway is a trafficway crash (MMUCC
 # "Trafficway, On Road", example 3: a vehicle backs out of a private driveway into the trafficway) and stays in.
-_NON_TRAFFICWAY_WORDS = (("PARKINGLOT", "parking lot"), ("PRIVATEPROPERTY", "private property"))
+# User, 2026-12-11: the abbreviations PVT PROP and PRKG LOT, and PARKING STRUCTURE, are the same thing. Matched on the
+# text with spaces and punctuation taken out, so "PVT. PROP." and "PVT PROPERTY" read alike.
+_NON_TRAFFICWAY_WORDS = (("PARKINGLOT", "parking lot"), ("PRKGLOT", "parking lot"),
+                         ("PARKINGSTRUCTURE", "parking structure"),
+                         ("PRIVATEPROPERTY", "private property"), ("PVTPROP", "private property"))
 
 
 def non_trafficway(c: dict) -> str | None:
-    """'parking lot' or 'private property' when a road field of the report says so, else None."""
+    """'parking lot', 'parking structure' or 'private property' when a road field of the report says so, else None."""
     for word, label in _NON_TRAFFICWAY_WORDS:
         if any(word in _squeeze(c.get(k)) for k in ("primary_road", "secondary_road")):
             return label
     return None
+
+
+# User decision 2026-12-11 (docs/03 "Parking-lot and driveway crashes"): a report that says PARKING LOT DRIVEWAY or
+# PRIVATE PROPERTY DRIVEWAY is decided by its GPS point. The driveway access at the end of a driveway is part of the
+# trafficway and the driveway itself is outside it (ANSI D16-2017 sec. 2.5.9, 2.5.9.1, 2.7.4); the standard gives no
+# distance, so the cutoffs come from the data: 60 ft is the farthest any on-road GPS crash sits from the centreline
+# in the recorded Crenshaw pull (59.2 ft, 32 crashes), 100 ft is the study's corridor buffer.
+DRIVEWAY_ON_ROAD_FT = 60.0      # up to this far from the corridor centreline: on or next to the roadway, kept
+DRIVEWAY_SET_BACK_FT = 100.0    # farther than this: set back from the road, a parking-lot crash; between: review list
+
+
+def lot_driveway(c: dict) -> bool:
+    """A road field of the report names a parking-lot or private-property driveway: a non-trafficway word and
+    DRIVEWAY in the same field ("TARGET PARKING LOT DRIVEWAY", "PRIVATE PROPERTY (DRIVEWAY)")."""
+    for k in ("primary_road", "secondary_road"):
+        s = _squeeze(c.get(k))
+        if "DRIVEWAY" in s and any(word in s for word, _ in _NON_TRAFFICWAY_WORDS):
+            return True
+    return False
 
 
 def _mile_marker_on(roads: list, on_idx: list[int]) -> tuple[str | None, float] | None:
@@ -673,6 +696,12 @@ def sort_no_gps(c: dict, allowed, recs: list, *, log: dict, other_city: Counter,
         # On a road passing over or under the corridor: never meets it (N7, #67). Kept and listed.
         log["no_coords_grade_separated"] += 1
         c["exclude_rule"] = "grade_separated_crossing"
+        recs.append((c, "unmatched"))
+    elif lot_driveway(c):
+        # A parking-lot or private-property driveway with no GPS: on the road or inside the lot can't be told, so
+        # the engineer decides (user 2026-12-11). On the review list, never set aside without a look.
+        log["no_coords_lot_driveway"] = log.get("no_coords_lot_driveway", 0) + 1
+        c["review_reason"] = "driveway"
         recs.append((c, "unmatched"))
     elif non_trafficway(c):
         # Marked PRIVATE PROPERTY or PARKING LOT: a non-trafficway crash (MMUCC C2, see non_trafficway above), with

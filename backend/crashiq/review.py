@@ -41,13 +41,16 @@ def signature(decs: dict[str, dict]) -> str:
 def overlay(crashes: list[dict], decs: dict[str, dict]) -> list[dict]:
     """The pulled crashes with the engineer's decisions applied (new dicts; the cached pull is never changed).
     A decision applies to a crash the app left unplaced. If CHP has since revised the report, it waits for re-review;
-    if the crash now has GPS, the GPS wins."""
+    if the crash now has GPS, the GPS wins (except a parking-lot or private-property driveway, which is on the review
+    list with its GPS)."""
     if not decs:
         return crashes
+    from .crashes import lot_driveway
     out = []
     for c in crashes:
         d = decs.get(c["crash_id"])
-        if d is None or c.get("location_source") in ("gps", "gps_dms_corrected", "gps_sign_corrected", "gps_offset_applied", "fars"):
+        has_gps = c.get("location_source") in ("gps", "gps_dms_corrected", "gps_sign_corrected", "gps_offset_applied", "fars")
+        if d is None or (has_gps and not lot_driveway(c)):     # a lot driveway with GPS can be on the review list (2026-12-11)
             out.append(c)
         elif d["report_version"] is not None and d["report_version"] != c.get("report_version"):
             out.append({**c, "review_reason": "report_changed", "stale_decision": d["action"]})
@@ -103,7 +106,7 @@ def _item(c: dict, a: dict | None, d: dict | None) -> dict:
             "lookup": lookup_links(c) if fatal else [],
             "offset_ft": c.get("offset_ft"), "offset_dir": c.get("offset_dir"), "date": c.get("date"),
             "hour": c.get("hour"), "severity": c.get("severity"), "collision_type": c.get("collision_type"),
-            "report_version": c.get("report_version"),
+            "report_version": c.get("report_version"), "distance_ft": (a or {}).get("distance_ft"),
             "reason": c.get("review_reason") or (a or {}).get("rule") or "no_coordinates",
             "suggestion": c.get("suggestion"),
             "decision": None if d is None else {k: d.get(k) for k in ("action", "method", "lat", "lon", "location_id",

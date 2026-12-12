@@ -200,3 +200,20 @@ def test_the_export_lists_a_hand_placed_fatal_crash_with_its_source(client, fsid
     row = next(r for r in rows if r[0] == "9200001")
     head = [c.value for c in sh[2]]
     assert row[head.index("Fatal")] == "yes" and row[head.index("Source (fatal: required)")] == "LA Times, 2021-06-15"
+
+
+# User decision 2026-12-11: a PARKING LOT DRIVEWAY / PRIVATE PROPERTY DRIVEWAY crash between the cutoffs is on the
+# review list even though it has GPS, so the engineer's decision has to apply to it.
+def test_a_decision_applies_to_a_lot_driveway_crash_that_has_gps():
+    from crashiq import review
+    c = {"crash_id": "c1", "lat": 33.9, "lon": -118.3, "location_source": "gps", "report_version": 1,
+         "primary_road": "CRENSHAW BLVD", "secondary_road": "PARKING LOT DRIVEWAY"}
+    dec = {"action": "exclude", "reason": "inside the lot", "report_version": 1, "lat": None, "lon": None,
+           "method": None, "source": None}
+    assert review.overlay([c], {"c1": dec})[0]["exclude_rule"] == "user_excluded"
+    place = {**dec, "action": "place", "method": "map", "lat": 33.91, "lon": -118.31, "reason": None}
+    out = review.overlay([c], {"c1": place})[0]
+    assert (out["location_source"], out["lat"], out["lon"]) == ("user", 33.91, -118.31)
+    # any other GPS crash: the GPS still wins over a decision
+    plain = {**c, "secondary_road": "W 144TH ST"}
+    assert review.overlay([plain], {"c1": dec})[0] is plain

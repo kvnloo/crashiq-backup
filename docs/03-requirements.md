@@ -549,7 +549,7 @@ Resume: confirm R2.5 (intersection-only mode), settle runtime/build agent, then 
   tell from the data, the user chose "All non-trafficway": every crash the report marks parking lot or private
   property is kept out, listed separately and labelled.
   - **Rule in the code:** a report whose primary or secondary road field says PRIVATE PROPERTY or PARKING LOT is
-    excluded under `non_trafficway` (label: "non-trafficway: private property or parking lot"), counted and listed
+    excluded under `non_trafficway` (label: "non-trafficway: private property, parking lot or parking structure"), counted and listed
     like every other exclusion, never dropped. It applies with or without GPS (`crashes.non_trafficway`, used in
     `crashes.sort_no_gps` and `assign.assign`). A crash already outside the buffer or the study limits keeps that
     rule. A report that says DRIVEWAY is not on the list and is treated as before.
@@ -569,6 +569,46 @@ Resume: confirm R2.5 (intersection-only mode), settle runtime/build agent, then 
     of the address. Effect on the recorded Crenshaw pull (Marine Ave to W 132nd St, 2021-2025): 12 reports with no GPS
     are `non_trafficway` (two of them, one C and one O, were kept before), and one GPS report ("15001 CRENSHAW
     BOULEVARD (PARKING LOT)", O) is set aside when crashes are assigned. #310 stays parked.
+  - **More wordings, and lot driveways by GPS DECIDED (user, 2026-12-11, Tester session; PR #497):**
+    1. "PVT PROP, PRKG LOT and PARKING STRUCTURE = parking-lot crashes (non-trafficway, out of analysis, listed
+       separately), same as PRIVATE PROPERTY / PARKING LOT." In the code: `crashes._NON_TRAFFICWAY_WORDS`.
+    2. "PARKING LOT DRIVEWAY and PRIVATE PROPERTY DRIVEWAY: decide by each crash's GPS point. On or next to the
+       roadway (where a driveway meets the road, e.g. a single-family home or business) = roadway segment crash,
+       kept in analysis. Set back from the road = parking-lot crash. Unclear or no GPS = a review list for me to
+       decide." Asked for the distance, the user chose "60 ft / 100 ft": up to 60 ft from the corridor centreline =
+       kept; 60 to 100 ft = review list; over 100 ft = parking-lot crash; no GPS = review list.
+    3. "Raise PULL_FORMAT to 34 so earlier pulls refresh."
+    - **Rule in the code:** `crashes.lot_driveway` is true when one road field holds a non-trafficway word and
+      DRIVEWAY ("TARGET PARKING LOT DRIVEWAY", "PRIVATE PROPERTY (DRIVEWAY)", "PVT PROP DRIVEWAY").
+      `assign.assign` measures the GPS point from the corridor centreline (`DRIVEWAY_ON_ROAD_FT` 60,
+      `DRIVEWAY_SET_BACK_FT` 100): up to 60 ft the crash is assigned by the normal rules (a segment crash, or an
+      intersection crash inside an influence radius); 60 to 100 ft it is `unmatched` under `driveway`, on the review
+      list with its distance; over 100 ft it is `excluded` under `non_trafficway`, whatever the study buffer. With no
+      GPS it is on the review list (`crashes.sort_no_gps`, review reason `driveway`). The engineer's review decision
+      applies to these crashes even though they have GPS (`review.overlay`); a crash the engineer placed is counted
+      where they put it. A crash beyond the study limits keeps that rule. A plain "DRIVEWAY" or "PRIVATE DRIVEWAY"
+      is treated as before.
+    - **Source of the rule:** ANSI D16-2017 (Manual on Classification of Motor Vehicle Traffic Crashes, 8th
+      edition; NHTSA's copy, read as search excerpts of the definitions): 2.5.9 "A driveway access is a portion of
+      the trafficway at the end of a driveway"; 2.5.9.1 "A driveway is outside the trafficway"; 2.7.4 a driveway
+      access crash "requires at least one traffic unit ... to be physically on the driveway access within the
+      trafficway." The standard draws the line at the trafficway's edge and gives no distance in feet.
+    - **Source of the distances (measured by the Tester, 2026-12-11, app code at PR #497):** 60 ft: in the recorded
+      live Crenshaw pull (Marine Ave to W 132nd St, 2021-2025, buffer 100 ft, radius 250 ft) the 32 GPS crashes
+      assigned to a Crenshaw segment sit a median 14.6 ft from the drawn centreline, 95% within 54.6 ft, the
+      farthest 59.2 ft. 100 ft: the study's default corridor buffer. Check against the reports the rule is for:
+      CCRS 2021-2025 statewide (data.ca.gov, queried 2026-12-11) has 16 reports worded as a parking-lot or
+      private-property driveway, 12 with GPS; the 8 measured against OpenStreetMap centrelines sit 7, 8, 9, 16, 35,
+      45, 55 and 143 ft from the street the report names (7 kept, 1 parking-lot crash, none to review).
+    - **Known limits:** (1) One corridor and 32 crashes stand behind the 60 ft; Crenshaw is a wide arterial, so on
+      a narrow street 60 ft reaches past the right-of-way. (2) CHP's GPS fix can come from the parked patrol car,
+      tens of metres off (knowledge/sources/ca-police-gps-capture.md); Bigham, Strang and Oum (2014) found about
+      20% of sampled California GPS points off the roadway. The review band is there for that. (3) Inside an
+      intersection's influence radius the distance to the cross street is not known, so a lot-driveway crash more
+      than 60 ft from the corridor centreline there goes to the review list, never straight to `non_trafficway`
+      (Tester's reading of "unclear"; the user has not ruled on it separately). (4) A parking-structure driveway
+      follows the same rule as a parking-lot driveway (same reading). (5) "PRIVATE PROP" with the first word spelled
+      out and the second cut short is not on the list.
 - **Private property with a house address DECIDED (user, 2026-11-04, PM chat; #397):** "explain what happened when a
   crash happened at an address. It has happened in the roadway segment in front of the house. So we just document it,
   point to saying it, identify the crash saying it happened in front of the house. That's it." A report that says

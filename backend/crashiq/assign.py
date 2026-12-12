@@ -10,7 +10,9 @@ Rules (docs/03-requirements.md R2.3-4):
    over or under the corridor → `grade_separated_crossing`; on a freeway corridor only CHP IsFreeway crashes count. Crashes the pull already ruled out (`exclude_rule`, e.g. a side street
    that isn't one of the corridor's intersections, #39) are `excluded` under that rule: listed, not dropped.
    A report marked PRIVATE PROPERTY or PARKING LOT is a non-trafficway crash (MMUCC 5th ed. C2 subfield 2; user
-   2026-12-10) → `excluded`, `non_trafficway`. A driveway meeting the roadway is not: it stays in.
+   2026-12-10) → `excluded`, `non_trafficway`. A driveway meeting the roadway is not: it stays in. A PARKING LOT
+   DRIVEWAY or PRIVATE PROPERTY DRIVEWAY is decided by its distance from the corridor centreline (user 2026-12-11):
+   up to 60 ft kept, 60 to 100 ft → `unmatched`, `driveway` (the review list), over 100 ft → `non_trafficway`.
 5. Road-name check for GPS crashes (#53, the #39 rule): a crash in an influence area or the buffer whose report
    names neither the corridor nor (at an intersection) that cross street → `excluded`, `not_on_corridor_street`.
    Blank road fields are kept. A GPS point more than 400 ft (plus the reported offset) from the intersection the
@@ -91,9 +93,12 @@ def assign(crashes: list[dict], net: dict, radius_ft: float, buffer_ft: float, i
         if rule:
             out.append({**base, "kind": "excluded", "location_id": None, "distance_ft": None, "rule": rule})
             continue
+        # A parking-lot or private-property driveway (user 2026-12-11, crashes.lot_driveway): decided by how far the
+        # point is from the corridor centreline, unless the engineer already placed it.
+        drive = base["location_provenance"] != "user" and crashes_mod.lot_driveway(c)
         if c.get("lat") is None or c.get("lon") is None:
             out.append({**base, "kind": "unmatched", "location_id": None, "distance_ft": None,
-                        "rule": c.get("review_reason") or "no_coordinates"})
+                        "rule": c.get("review_reason") or ("driveway" if drive else "no_coordinates")})
             continue
         x, y = line.proj.to_xy(c["lat"], c["lon"])
         cands = [(math.hypot(x - px, y - py), it) for it in studies for px, py in [pts[it["id"]]]
@@ -114,6 +119,22 @@ def assign(crashes: list[dict], net: dict, radius_ft: float, buffer_ft: float, i
         # Marked PRIVATE PROPERTY or PARKING LOT: a non-trafficway crash (MMUCC 5th ed. C2, subfield 2; user
         # 2026-12-10, crashes.non_trafficway). Where it would otherwise count, it is listed under its own rule.
         non_tw = crashes_mod.non_trafficway(c) is not None
+        if drive or (non_tw and base["location_provenance"] == "user" and crashes_mod.lot_driveway(c)):
+            non_tw = False      # a lot driveway is never set aside on its words alone
+        if drive:
+            p = line.project_xy(x, y)
+            in_limits = 0 <= p.station_ext <= line.length_ft
+            d_ft = off_ft(p, x, y)
+            if (cands or in_limits) and d_ft > crashes_mod.DRIVEWAY_ON_ROAD_FT:
+                if d_ft > crashes_mod.DRIVEWAY_SET_BACK_FT and not cands:
+                    out.append({**base, "kind": "excluded", "location_id": None, "distance_ft": round(d_ft, 1),
+                                "rule": "non_trafficway"})       # set back from the road: a parking-lot crash
+                else:
+                    # between the cutoffs, or past 60 ft inside an intersection's influence radius (it may be at a
+                    # driveway on the cross street, whose line isn't known here): unclear -> the review list
+                    out.append({**base, "kind": "unmatched", "location_id": None, "distance_ft": round(d_ft, 1),
+                                "rule": "driveway"})
+                continue
         if cands:
             d, it, rule = _pick_intersection(cands)
             if non_tw:

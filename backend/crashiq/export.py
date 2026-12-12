@@ -340,7 +340,10 @@ RULE_TEXT = {"outside_buffer": "outside the corridor buffer", "outside_study_lim
              "not_on_corridor_street": "on another street (the report names neither the corridor nor the cross street)",
              "no_cross_street": "no cross street in the report (not stated), so its place on the corridor is unknown",
              "private_property": "on private property",
-             "non_trafficway": "non-trafficway crashes: the report says private property or parking lot (MMUCC 5th "
+             "driveway": "at a parking-lot or private-property driveway, where on the road or inside the lot is unclear: "
+                         "no GPS, or a GPS point 60 to 100 ft from the corridor centreline (on the review list)",
+             "non_trafficway": "non-trafficway crashes: the report says private property, parking lot or parking "
+                               "structure, or a lot driveway with its GPS point more than 100 ft from the corridor (MMUCC 5th "
                                "edition, C2 Crash Classification, Non-Trafficway), kept out of the analysis",
              "crossing": "at a railway or a trail or path, not one of the corridor's intersections (on the review list with "
                          "the crossing as the suggestion, until that placement is approved, or with why there's no one "

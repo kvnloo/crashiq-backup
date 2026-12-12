@@ -4,6 +4,7 @@ import random
 import pytest
 
 from crashiq import assign, network
+from crashiq import crashes as crashes_mod
 from crashiq.geo import LocalProjection
 
 from conftest import FIXTURES
@@ -152,9 +153,88 @@ def test_a_gps_crash_marked_parking_lot_or_private_property_is_non_trafficway():
     assert (a["kind"], a["rule"]) == ("excluded", "non_trafficway")
 
 
+@pytest.mark.parametrize("road", ["PVT PROP", "PRKG LOT", "PARKING STRUCTURE"])
+def test_a_gps_crash_marked_with_the_abbreviations_or_a_parking_structure_is_non_trafficway(road):
+    a = one(named("c", 60, 800, "MAIN ST", road), n=n_main())                         # user 2026-12-11
+    assert (a["kind"], a["rule"], a["location_id"]) == ("excluded", "non_trafficway", None)
+
+
 def test_a_gps_crash_at_a_driveway_stays_in_the_analysis():
     # a driveway where it meets the roadway is a trafficway crash (MMUCC "Trafficway, On Road", example 3)
     assert one(named("c", 60, 800, "MAIN ST", "PRIVATE DRIVEWAY"), n=n_main())["kind"] == "segment"
+
+
+# User decision 2026-12-11 (docs/03 "Parking-lot and driveway crashes"): a report that says PARKING LOT DRIVEWAY or
+# PRIVATE PROPERTY DRIVEWAY is decided by its GPS point, measured from the corridor centreline: up to 60 ft = on the
+# roadway, kept; 60 to 100 ft = the review list; over 100 ft = a parking-lot crash (non-trafficway).
+DRIVEWAYS = ["PARKING LOT DRIVEWAY", "PRIVATE PROPERTY DRIVEWAY", "TARGET PARKING LOT DRIVEWAY",
+             "PRIVATE PROPERTY (DRIVEWAY)", "PARKING LOT 158 DRIVEWAY", "PVT PROP DRIVEWAY"]
+
+
+def test_the_driveway_cutoffs_are_the_ones_the_user_chose():
+    assert (crashes_mod.DRIVEWAY_ON_ROAD_FT, crashes_mod.DRIVEWAY_SET_BACK_FT) == (60.0, 100.0)
+
+
+@pytest.mark.parametrize("road", DRIVEWAYS)
+@pytest.mark.parametrize("x", [0, 35, 59])
+def test_a_lot_driveway_crash_on_or_next_to_the_roadway_is_a_segment_crash(road, x):
+    a = one(named("c", x, 800, "MAIN ST", road), n=n_main())
+    assert (a["kind"], a["rule"]) == ("segment", "corridor_buffer")
+    a = one(named("c", x, 800, road, "MAIN ST"), n=n_main())                  # either road field
+    assert a["kind"] == "segment"
+
+
+@pytest.mark.parametrize("road", DRIVEWAYS)
+@pytest.mark.parametrize("x", [61, 80, 99])
+def test_a_lot_driveway_crash_between_the_cutoffs_goes_to_the_review_list(road, x):
+    a = one(named("c", x, 800, "MAIN ST", road), n=n_main())
+    assert (a["kind"], a["rule"], a["location_id"]) == ("unmatched", "driveway", None)
+    assert a["distance_ft"] == pytest.approx(x, abs=0.2)                       # shown to the engineer
+
+
+@pytest.mark.parametrize("road", DRIVEWAYS)
+@pytest.mark.parametrize("x", [101, 143, 400])
+def test_a_lot_driveway_crash_set_back_from_the_road_is_a_parking_lot_crash(road, x):
+    # past 100 ft it is listed as non-trafficway even when the study buffer is wider or narrower
+    for buffer in (100.0, 150.0, 50.0):
+        a = one(named("c", x, 800, "MAIN ST", road), buffer=buffer, n=n_main())
+        assert (a["kind"], a["rule"], a["location_id"]) == ("excluded", "non_trafficway", None)
+
+
+def test_a_lot_driveway_crash_with_no_gps_goes_to_the_review_list():
+    c = {"crash_id": "c", "lat": None, "lon": None, "location_source": "unmatched", "primary_road": "MAIN ST",
+         "secondary_road": "PARKING LOT DRIVEWAY", "review_reason": "driveway"}
+    a = one(c, n=n_main())
+    assert (a["kind"], a["rule"]) == ("unmatched", "driveway")
+
+
+def test_a_lot_driveway_crash_near_an_intersection():
+    # on the road: an intersection crash by the normal rule
+    a = one(named("c", 30, 1500, "MAIN ST", "PARKING LOT DRIVEWAY"), n=n_main())
+    assert (a["kind"], a["location_id"]) == ("intersection", "i2")
+    # past 60 ft from the corridor line but inside the influence radius: it may be at a driveway on the cross street,
+    # whose line the assignment does not have. Unclear -> the review list, never a silent parking-lot call.
+    for x in (80, 150, 240):
+        a = one(named("c", x, 1500, "MAIN ST", "PARKING LOT DRIVEWAY"), n=n_main())
+        assert (a["kind"], a["rule"]) == ("unmatched", "driveway")
+
+
+def test_a_lot_driveway_crash_beyond_the_study_limits_keeps_that_rule():
+    a = one(named("c", 30, 3600, "MAIN ST", "PARKING LOT DRIVEWAY"), n=n_main())
+    assert (a["kind"], a["rule"]) == ("excluded", "outside_study_limits")
+
+
+def test_a_lot_driveway_crash_the_engineer_placed_is_counted_where_they_put_it():
+    c = {**named("c", 80, 800, "MAIN ST", "PARKING LOT DRIVEWAY"), "location_source": "user"}
+    assert one(c, n=n_main())["kind"] == "segment"
+
+
+def test_a_plain_driveway_is_treated_as_before():
+    # only a lot or private-property driveway is decided by distance; "PRIVATE DRIVEWAY" stays a road crash
+    assert one(named("c", 80, 800, "MAIN ST", "PRIVATE DRIVEWAY"), n=n_main())["kind"] == "segment"
+    assert crashes_mod.lot_driveway({"primary_road": "MAIN ST", "secondary_road": "PRIVATE DRIVEWAY"}) is False
+    # and a lot with no driveway word stays non-trafficway at any distance inside the buffer
+    assert one(named("c", 10, 800, "MAIN ST", "PARKING LOT"), n=n_main())["rule"] == "non_trafficway"
 
 
 def test_a_parking_lot_crash_off_the_corridor_keeps_its_own_rule():

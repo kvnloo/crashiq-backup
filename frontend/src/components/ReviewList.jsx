@@ -11,6 +11,7 @@ const REASON = {
   mile_marker: 'Mile marker on the state route (suggestion: its Caltrans postmile)',
   crossing: 'At a railway, trail or path (suggestion: where the corridor crosses it)',
   house_address: 'House address, no address point places it',
+  driveway: 'Parking-lot or private-property driveway: on the road, or inside the lot?',
   no_coordinates: 'No GPS, and no exact street match',
   report_changed: 'CHP revised the report: check again',
 }
@@ -141,7 +142,7 @@ export default function ReviewList({ studyId, review, onChanged, onClose, pickin
                 {g.crashes.map((c) => (
                   <li key={c.crash_id}>
                     <div className="mono">{c.date}{c.hour != null ? ` ${String(c.hour).padStart(2, '0')}h` : ''} · {SEV[c.severity] || c.severity || '—'} · {c.collision_type || 'Crash'}</div>
-                    <div className="muted">{where(c)}{c.suggestion ? ` · suggested: ${c.suggestion.tier}` : ''}</div>
+                    <div className="muted">{where(c)}{c.reason === 'driveway' && c.distance_ft != null ? ` · GPS point ${fmt(Math.round(c.distance_ft))} ft from the corridor centreline` : ''}{c.suggestion ? ` · suggested: ${c.suggestion.tier}` : ''}</div>
                     <Actions ids={[c.crash_id]} review={review} suggestable={c.suggestion ? 1 : 0} onDecide={decide} onPick={pick} label={`crash ${c.crash_id}`} />
                   </li>
                 ))}

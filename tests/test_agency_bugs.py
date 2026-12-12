@@ -208,6 +208,36 @@ def test_the_words_that_mark_a_non_trafficway_crash():
     assert nt({"primary_road": None, "secondary_road": ""}) is None
 
 
+# User decision 2026-12-11 (docs/03 "Parking-lot and driveway crashes"): PVT PROP, PRKG LOT and PARKING STRUCTURE are
+# parking-lot crashes too, the same as PRIVATE PROPERTY / PARKING LOT.
+@pytest.mark.parametrize("value, label", [
+    ("PVT PROP", "private property"), ("PVT. PROP.", "private property"), ("PVT PROPERTY", "private property"),
+    ("PRKG LOT", "parking lot"), ("RALPHS PRKG LOT", "parking lot"),
+    ("PARKING STRUCTURE", "parking structure"), ("HOSPITAL PARKING STRUCTURE LEVEL 2", "parking structure")])
+def test_the_abbreviations_and_parking_structure_are_non_trafficway(value, label):
+    assert crashes.non_trafficway({"primary_road": "CRENSHAW BLVD", "secondary_road": value}) == label
+    assert crashes.non_trafficway({"primary_road": value, "secondary_road": "CRENSHAW BLVD"}) == label
+    assert _no_cross(value)[1].get("exclude_rule") == "non_trafficway"          # with no GPS: set aside at the pull
+
+
+@pytest.mark.parametrize("value", ["PROSPECT AVE", "PARKING", "STRUCTURE FIRE", "PVT DRIVEWAY", "PRKG"])
+def test_words_that_only_look_like_them_are_not_non_trafficway(value):
+    assert crashes.non_trafficway({"primary_road": "CRENSHAW BLVD", "secondary_road": value}) is None
+
+
+@pytest.mark.parametrize("value", ["PARKING LOT DRIVEWAY", "PRIVATE PROPERTY DRIVEWAY", "RALPHS PARKING LOT DRIVEWAY"])
+def test_a_lot_driveway_report_with_no_gps_goes_to_the_review_list(value):
+    # user 2026-12-11: "Unclear or no GPS = a review list for me to decide" (never set aside without a look)
+    out, c = _no_cross(value)
+    assert c.get("exclude_rule") is None and c["review_reason"] == "driveway"
+    assert crashes.lot_driveway(c) is True
+
+
+def test_pulls_stored_before_the_non_trafficway_rule_are_pulled_again():
+    # the cleaning changed what a stored pull holds (user 2026-12-11: "Raise PULL_FORMAT to 34 so earlier pulls refresh")
+    assert crashes.PULL_FORMAT >= 34
+
+
 def test_a_real_side_street_is_still_a_side_street():
     assert _no_cross("W 190TH ST")[1].get("exclude_rule") == "cross_street_not_on_corridor"
 
